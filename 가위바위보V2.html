@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>심리전 가위바위보</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@400;600;800&display=swap');
+
+        body {
+            font-family: 'Pretendard', sans-serif;
+            background: #0f172a;
+            color: white;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        .glass {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        }
+
+        .win-glow {
+            box-shadow: 0 0 25px rgba(74, 222, 128, 0.6);
+            border-color: #4ade80 !important;
+        }
+
+        .lose-glow {
+            box-shadow: 0 0 25px rgba(248, 113, 113, 0.6);
+            border-color: #f87171 !important;
+        }
+
+        .draw-glow {
+            box-shadow: 0 0 25px rgba(250, 204, 21, 0.6);
+            border-color: #facc15 !important;
+        }
+
+        .choice-btn {
+            transition: all 0.15s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .choice-btn:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body>
+
+<div id="app" class="glass rounded-[32px] p-8 w-full max-w-md text-center transition-all duration-200">
+    <header class="mb-6">
+        <h1 class="text-3xl font-extrabold tracking-tight mb-1">✊ 가위바위보</h1>
+        <p class="text-slate-400 text-sm">망설임 없는 즉각 승부!</p>
+    </header>
+
+    <!-- 상태 표시줄 -->
+    <div class="grid grid-cols-3 gap-2 mb-8 bg-slate-800/50 rounded-2xl p-4 border border-slate-700">
+        <div class="text-center">
+            <span class="block text-[10px] text-green-400 font-bold uppercase">승리</span>
+            <span id="s-win" class="text-xl font-bold">0</span>
+        </div>
+        <div class="text-center border-x border-slate-700">
+            <span class="block text-[10px] text-yellow-400 font-bold uppercase">무승부</span>
+            <span id="s-draw" class="text-xl font-bold">0</span>
+        </div>
+        <div class="text-center">
+            <span class="block text-[10px] text-red-400 font-bold uppercase">패배</span>
+            <span id="s-lose" class="text-xl font-bold">0</span>
+        </div>
+    </div>
+
+    <!-- 대결 화면 -->
+    <div class="relative flex justify-around items-center mb-10 min-h-[120px]">
+        <div class="fighter">
+            <div id="player-emoji" class="text-6xl mb-2 transition-all duration-100">❓</div>
+            <div class="text-xs text-slate-400 font-medium">나</div>
+        </div>
+
+        <div id="vs" class="text-2xl font-black text-slate-700 italic">VS</div>
+
+        <div class="fighter">
+            <div id="comp-emoji" class="text-6xl mb-2 transition-all duration-100">❓</div>
+            <div class="text-xs text-slate-400 font-medium">컴퓨터</div>
+        </div>
+    </div>
+
+    <!-- 결과창 -->
+    <div id="result-box" class="h-16 flex flex-col items-center justify-center mb-8">
+        <div id="result-msg" class="text-2xl font-black py-2 px-8 rounded-full hidden"></div>
+        <div id="pattern-info" class="text-[10px] text-indigo-400 mt-2 font-bold tracking-widest uppercase">분석 완료</div>
+    </div>
+
+    <!-- 조작부 -->
+    <div class="grid grid-cols-3 gap-4 mb-6">
+        <button onclick="play('scissors')" class="choice-btn bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-2xl p-4 flex flex-col items-center">
+            <span class="text-4xl mb-1">✌️</span>
+            <span class="text-xs text-slate-400">가위</span>
+        </button>
+        <button onclick="play('rock')" class="choice-btn bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-2xl p-4 flex flex-col items-center">
+            <span class="text-4xl mb-1">✊</span>
+            <span class="text-xs text-slate-400">바위</span>
+        </button>
+        <button onclick="play('paper')" class="choice-btn bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-2xl p-4 flex flex-col items-center">
+            <span class="text-4xl mb-1">✋</span>
+            <span class="text-xs text-slate-400">보</span>
+        </button>
+    </div>
+
+    <button onclick="resetScore()" class="text-slate-500 hover:text-slate-300 text-[10px] font-bold tracking-[0.2em] transition-colors">
+        데이터 초기화
+    </button>
+</div>
+
+<script>
+    const CHOICES = {
+        scissors: { emoji: '✌️', label: '가위' },
+        rock: { emoji: '✊', label: '바위' },
+        paper: { emoji: '✋', label: '보' },
+    };
+
+    const PATTERNS = [
+        { name: "균형 잡힌 패턴", seq: ['scissors', 'scissors', 'paper', 'rock'] },
+        { name: "바위 위주 공격", seq: ['rock', 'rock', 'scissors', 'scissors', 'paper'] },
+        { name: "유연한 방어 패턴", seq: ['paper', 'scissors', 'rock'] },
+    ];
+
+    let score = { win: 0, lose: 0, draw: 0 };
+    let patIdx = Math.floor(Math.random() * PATTERNS.length);
+    let step = 0;
+
+    const el = {
+        app: document.getElementById('app'),
+        playerEmoji: document.getElementById('player-emoji'),
+        compEmoji: document.getElementById('comp-emoji'),
+        resultMsg: document.getElementById('result-msg'),
+        patInfo: document.getElementById('pattern-info'),
+        sWin: document.getElementById('s-win'),
+        sDraw: document.getElementById('s-draw'),
+        sLose: document.getElementById('s-lose')
+    };
+
+    function getResult(p, c) {
+        if (p === c) return 'draw';
+        if ((p === 'scissors' && c === 'paper') || (p === 'rock' && c === 'scissors') || (p === 'paper' && c === 'rock')) return 'win';
+        return 'lose';
+    }
+
+    function play(choice) {
+        // 즉각적인 로직 실행
+        const currentPat = PATTERNS[patIdx].seq;
+        const comp = currentPat[step % currentPat.length];
+        const res = getResult(choice, comp);
+
+        // UI 업데이트
+        el.playerEmoji.textContent = CHOICES[choice].emoji;
+        el.compEmoji.textContent = CHOICES[comp].emoji;
+        
+        // 점수 갱신
+        score[res]++;
+        el.sWin.textContent = score.win;
+        el.sDraw.textContent = score.draw;
+        el.sLose.textContent = score.lose;
+
+        // 결과 메시지 설정
+        const resConfig = {
+            win: { text: '승리', class: 'bg-green-500/20 text-green-400 border border-green-400/50', glow: 'win-glow' },
+            lose: { text: '패배', class: 'bg-red-500/20 text-red-400 border border-red-400/50', glow: 'lose-glow' },
+            draw: { text: '무승부', class: 'bg-yellow-500/20 text-yellow-400 border border-yellow-400/50', glow: 'draw-glow' }
+        };
+
+        el.resultMsg.textContent = resConfig[res].text;
+        el.resultMsg.className = `text-2xl font-black py-2 px-8 rounded-full ${resConfig[res].class}`;
+        el.resultMsg.classList.remove('hidden');
+
+        // 즉각적인 효과 피드백
+        el.app.classList.remove('win-glow', 'lose-glow', 'draw-glow');
+        void el.app.offsetWidth; // 리플로우 강제
+        el.app.classList.add(resConfig[res].glow);
+
+        // 패턴 로직 업데이트
+        if (res !== 'draw') {
+            let next;
+            do { next = Math.floor(Math.random() * PATTERNS.length); } while (next === patIdx);
+            patIdx = next; 
+            step = 0;
+            el.patInfo.textContent = `패턴 전환: ${PATTERNS[patIdx].name}`;
+        } else {
+            step++;
+            el.patInfo.textContent = `분석 중: ${PATTERNS[patIdx].name}`;
+        }
+    }
+
+    function resetScore() {
+        score = { win: 0, lose: 0, draw: 0 };
+        el.sWin.textContent = 0;
+        el.sDraw.textContent = 0;
+        el.sLose.textContent = 0;
+        el.playerEmoji.textContent = '❓';
+        el.compEmoji.textContent = '❓';
+        el.resultMsg.classList.add('hidden');
+        el.app.classList.remove('win-glow', 'lose-glow', 'draw-glow');
+        el.patInfo.textContent = "데이터 초기화됨";
+        patIdx = Math.floor(Math.random() * PATTERNS.length);
+        step = 0;
+    }
+</script>
+
+</body>
+</html>
